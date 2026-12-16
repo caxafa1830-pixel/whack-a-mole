@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>モグラたたき</title>
+<meta name="claude:search" content="ブラウザで遊べるモグラたたきゲーム。30秒の制限時間内に、草原の穴から顔を出すモグラが持つアルファベット1文字の看板を、キーボードで打ってたたくタイピング練習風のゲーム。金色モグラはボーナス、ヘルメットのモグラは減点、連続ヒットでコンボ。難易度を選べ、ハイスコアが記録されるアーケード風のゲーム。">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--sky:light-dark(#8fd3f4,#1b2a4a);--grass:light-dark(#5cb85c,#2f6b3a);--grass2:light-dark(#4aa34a,#265a30);--wood:#7a4a26;--wood2:#5b3519;--ink:light-dark(#2b1a0e,#fff4e0);--panel:light-dark(#fff8e7,#2a1d12);--acc:#ff5a3c;--gold:#ffc61a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:linear-gradient(var(--sky) 0 30%,var(--grass) 30%);color:var(--ink);font:16px/1.5 "M PLUS Rounded 1c",system-ui,sans-serif;min-height:100vh;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{max-width:720px;margin:0 auto;padding:20px 16px 8px;text-align:center}
+h1{margin:0;font-size:clamp(32px,8vw,52px);line-height:1.05;font-weight:800;color:#fff;text-shadow:0 3px 0 var(--wood2),0 6px 0 rgba(0,0,0,.2)}
+.hud{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:720px;margin:12px auto 0;padding:0 16px}
+.hud div{background:var(--wood);color:#fff4e0;border-radius:14px;padding:8px 6px;text-align:center;box-shadow:inset 0 -4px 0 var(--wood2)}
+.hud small{display:block;font-size:13px;opacity:.85}
+.hud b{font-size:clamp(22px,6vw,32px);line-height:1.1;font-variant-numeric:tabular-nums}
+.bar{max-width:688px;height:10px;margin:10px auto 0;background:rgba(0,0,0,.2);border-radius:9px;overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:var(--gold);transition:width .1s linear}
+</style>
+<header><h1>モグラたたき</h1></header>
+<div class="hud">
+ <div><small>スコア</small><b id="score">0</b></div>
+ <div><small>のこり</small><b id="time">30.0</b></div>
+ <div><small>ハイスコア</small><b id="best">0</b></div>
+</div>
+<div class="bar"><i id="tbar"></i></div>
+
+<style>
+main{max-width:720px;margin:0 auto;padding:16px;position:relative}
+.field{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,3vw,24px);background:var(--grass2);border-radius:28px;padding:clamp(14px,4vw,30px);box-shadow:inset 0 -8px 0 rgba(0,0,0,.15);touch-action:manipulation;user-select:none}
+.hole{position:relative;aspect-ratio:1;border:0;background:none;padding:0;overflow:hidden;border-radius:0 0 50% 50%/0 0 30% 30%}
+.hole::after{content:"";position:absolute;left:6%;right:6%;bottom:4%;height:30%;background:radial-gradient(ellipse at 50% 40%,#1c0f06 55%,#4b2a12 57%,#6b4120 70%,transparent 72%);z-index:0}
+.mole{position:absolute;left:18%;right:18%;bottom:12%;height:78%;transform:translateY(105%);transition:transform .12s ease-out;z-index:1;pointer-events:none}
+.mole svg{width:100%;height:100%;display:block}
+.hole.up .mole{transform:translateY(0)}
+.hole.hit .mole{transform:translateY(30%) scale(1.05,.8);transition:transform .08s}
+.hole .front{position:absolute;left:0;right:0;bottom:0;height:18%;background:var(--grass2);z-index:2}
+.pop{position:absolute;left:50%;top:20%;transform:translateX(-50%);font-weight:800;font-size:clamp(18px,5vw,28px);color:#fff;text-shadow:0 2px 0 #000;pointer-events:none;z-index:3;animation:pop .6s ease-out forwards}
+.pop.neg{color:var(--acc)}
+.pop.gold{color:var(--gold)}
+@keyframes pop{to{transform:translate(-50%,-60%);opacity:0}}
+.field.miss{animation:shake .25s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.combo{text-align:center;min-height:30px;margin-top:10px;font-weight:800;font-size:20px;color:#fff;text-shadow:0 2px 0 var(--wood2)}
+</style>
+<main>
+ <div class="field" id="field"></div>
+ <div class="combo" id="combo"></div>
+
+<style>
+.overlay{position:absolute;inset:16px;display:grid;place-items:center;background:rgba(43,26,14,.55);border-radius:28px;z-index:10;padding:16px}
+.overlay[hidden]{display:none}
+.card{background:var(--panel);color:var(--ink);border-radius:22px;padding:22px 20px;max-width:380px;width:100%;text-align:center;box-shadow:0 8px 0 var(--wood2)}
+.card h2{margin:0 0 6px;font-size:28px;line-height:1.1}
+.card p{margin:4px 0 12px;font-size:15px}
+.big{font-size:52px;font-weight:800;line-height:1;color:var(--acc);margin:6px 0}
+.lv{display:flex;gap:6px;justify-content:center;margin:10px 0 14px;flex-wrap:wrap}
+.lv button{min-height:44px;padding:0 14px;border-radius:12px;border:2px solid var(--wood);background:transparent;color:var(--ink);font-weight:800}
+.lv button[aria-pressed=true]{background:var(--wood);color:#fff4e0}
+.go{min-height:52px;width:100%;border:0;border-radius:14px;background:var(--acc);color:#fff;font-size:20px;font-weight:800;box-shadow:inset 0 -5px 0 rgba(0,0,0,.25)}
+.legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;font-size:13px;margin-top:12px}
+.legend svg{width:44px;height:44px;display:block;margin:0 auto}
+</style>
+ <div class="overlay" id="ov">
+  <div class="card" id="card">
+   <h2 id="ovTitle">モグラをたたけ!</h2>
+   <p id="ovMsg">モグラが持つ看板の文字をキーボードで打ってたたこう。30秒勝負!</p>
+   <div class="big" id="ovScore" hidden></div>
+   <div class="lv" id="lv" role="group" aria-label="難易度">
+    <button data-l="0" aria-pressed="false">かんたん</button>
+    <button data-l="1" aria-pressed="true">ふつう</button>
+    <button data-l="2" aria-pressed="false">むずかしい</button>
+   </div>
+   <button class="go" id="go">スタート</button>
+   <div class="legend" id="legend"></div>
+  </div>
+ </div>
+</main>
+
+<style>
+footer{text-align:center;padding:8px 16px 28px;color:#fff;font-size:13px;text-shadow:0 1px 0 rgba(0,0,0,.4)}
+.mute{min-height:44px;padding:0 16px;border-radius:12px;border:2px solid #fff;background:transparent;color:#fff;font-weight:800;margin-bottom:8px}
+</style>
+<footer>
+ <button class="mute" id="mute">🔊 音あり</button>
+ <div>看板の文字キーでたたく ・ 金色モグラ +3点 ・ ヘルメットモグラ −2点(打たずに見送ろう) ・ 打ちまちがいでコンボが切れる</div>
+</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const body=c=>`<ellipse cx="50" cy="70" rx="38" ry="44" fill="${c}"/><ellipse cx="50" cy="80" rx="22" ry="22" fill="#e8c9a0"/>`;
+const face=`<circle cx="36" cy="48" r="5" fill="#1a0d05"/><circle cx="64" cy="48" r="5" fill="#1a0d05"/><circle cx="37.5" cy="46.5" r="1.6" fill="#fff"/><circle cx="65.5" cy="46.5" r="1.6" fill="#fff"/><ellipse cx="50" cy="60" rx="9" ry="7" fill="#ff8fa3"/><ellipse cx="38" cy="66" rx="6" ry="3" fill="#ffb3a7" opacity=".6"/><ellipse cx="62" cy="66" rx="6" ry="3" fill="#ffb3a7" opacity=".6"/><path d="M40 92q-6 6-12 2M60 92q6 6 12 2" stroke="#c99a6a" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+const hitFace=`<path d="M31 44l10 8M41 44l-10 8M59 44l10 8M69 44l-10 8" stroke="#1a0d05" stroke-width="3.5" stroke-linecap="round"/><ellipse cx="50" cy="60" rx="9" ry="7" fill="#ff8fa3"/><circle cx="50" cy="72" r="4" fill="#1a0d05"/><path d="M40 92q-6 6-12 2M60 92q6 6 12 2" stroke="#c99a6a" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+const helmet=`<path d="M14 46a36 32 0 0 1 72 0z" fill="#9aa4ad"/><rect x="10" y="42" width="80" height="8" rx="4" fill="#6c7780"/><circle cx="50" cy="26" r="4" fill="#e8251a"/>`;
+const crown=`<path d="M30 24l6 12 7-14 7 14 7-14 7 14 6-12v16H30z" fill="#ffc61a" stroke="#b8860b" stroke-width="2"/>`;
+const sign=(ch,k)=>ch?`<rect x="20" y="64" width="60" height="38" rx="6" fill="${k==='hard'?'#ffd9d2':'#fff4e0'}" stroke="#5b3519" stroke-width="4"/><text x="50" y="94" text-anchor="middle" font-family="M PLUS Rounded 1c,system-ui,sans-serif" font-size="32" font-weight="800" fill="${k==='hard'?'#c0261a':'#2b1a0e'}">${ch}</text><ellipse cx="20" cy="76" rx="7" ry="6" fill="#e8c9a0"/><ellipse cx="80" cy="76" rx="7" ry="6" fill="#e8c9a0"/>`:'';
+const svg=(k,hit,ch)=>{const c=k==='gold'?'#e6a817':k==='hard'?'#6b4a32':'#8a5a36';return `<svg viewBox="0 0 100 115" aria-hidden="true">${body(c)}${hit?hitFace:face}${k==='hard'?helmet:''}${k==='gold'?crown:''}${sign(ch,k)}</svg>`};
+const ABC='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+const N=9,LV=[{up:[5000,5000],gap:[1200,1800],max:2,fixed:true},{up:[3000,3000],gap:[900,1400],max:3,fixed:true},{up:[2000,2000],gap:[600,1000],max:3,fixed:true}];
+let lv=1,score=0,combo=0,left=30,running=false,best=[0,0,0],muted=false,timers=[],t0=0,raf=0;
+try{best=JSON.parse(localStorage.getItem('mogura-best'))||best;muted=localStorage.getItem('mogura-mute')==='1'}catch(e){}
+
+const field=$('field');
+field.innerHTML=Array.from({length:N},(_,i)=>`<button class="hole" data-i="${i}" tabindex="-1" aria-label="穴${i+1}"><div class="mole"></div><div class="front"></div></button>`).join('');
+const holes=[...field.children];
+const state=holes.map(()=>({up:false,kind:null,hit:false,ch:''}));
+$('legend').innerHTML=[['norm','+1点','A'],['gold','+3点','K'],['hard','−2点','X']].map(([k,t,c])=>`<div>${svg(k,false,c)}${t}</div>`).join('');
+
+let ac=null;
+function beep(f,d,type='square',v=.08){if(muted)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f/2,ac.currentTime+d);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+
+const rnd=([a,b])=>a+Math.random()*(b-a);
+function later(fn,ms){const t=setTimeout(fn,ms);timers.push(t);return t}
+
+function popUp(){
+ if(!running)return;
+ const cfg=LV[lv];
+ const upNow=state.filter(s=>s.up).length;
+ if(upNow<cfg.max){
+  const free=state.map((s,i)=>s.up?-1:i).filter(i=>i>=0);
+  const i=free[Math.floor(Math.random()*free.length)];
+  const r=Math.random();
+  const kind=r<.1?'gold':r<.1+(.12+lv*.04)?'hard':'norm';
+  const used=state.filter(s=>s.up).map(s=>s.ch);
+  const pool=[...ABC].filter(c=>!used.includes(c));
+  const ch=pool[Math.floor(Math.random()*pool.length)];
+  const s=state[i];s.up=true;s.kind=kind;s.hit=false;s.ch=ch;
+  const h=holes[i];h.querySelector('.mole').innerHTML=svg(kind,false,ch);
+  h.classList.remove('hit');h.classList.add('up');
+  const speed=1-(30-left)/30*.15;
+  const upMs=cfg.fixed?cfg.up[0]:rnd(cfg.up)*speed*(kind==='gold'?.7:1);
+  later(()=>{if(s.up&&!s.hit){down(i);if(kind!=='hard')combo=0,showCombo()}},upMs);
+ }
+ later(popUp,rnd(cfg.gap)*(1-(30-left)/30*.15));
+}
+function down(i){state[i].up=false;holes[i].classList.remove('up','hit')}
+
+function floatText(h,t,cls){const p=document.createElement('div');p.className='pop '+cls;p.textContent=t;h.appendChild(p);setTimeout(()=>p.remove(),650)}
+function showCombo(){$('combo').textContent=combo>=3?`${combo} コンボ!`:''}
+
+function whack(i){
+ const s=state[i];if(!running||!s.up||s.hit)return;
+ s.hit=true;const h=holes[i];
+ h.querySelector('.mole').innerHTML=svg(s.kind,true,s.ch);h.classList.add('hit');
+ let pts;
+ if(s.kind==='hard'){pts=-2;combo=0;beep(160,.25,'sawtooth',.1);floatText(h,'−2','neg')}
+ else{combo++;pts=(s.kind==='gold'?3:1)+(combo>=10?2:combo>=5?1:0);beep(s.kind==='gold'?1200:700,.12);floatText(h,'+'+pts,s.kind==='gold'?'gold':'')}
+ score=Math.max(0,score+pts);$('score').textContent=score;showCombo();
+ setTimeout(()=>down(i),220);
+}
+// キーボードのない端末(スマホ・タブレット)だけタップでもたたける
+field.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')return;const h=e.target.closest('.hole');if(h){e.preventDefault();whack(+h.dataset.i)}});
+document.addEventListener('keydown',e=>{
+ if(!running||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
+ const m=/^Key([A-Z])$/.exec(e.code);if(!m)return; // e.code なので日本語入力ONでも判定できる
+ e.preventDefault();
+ const i=state.findIndex(s=>s.up&&!s.hit&&s.ch===m[1]);
+ if(i>=0)whack(i);
+ else{combo=0;showCombo();beep(120,.15,'sine',.12);field.classList.remove('miss');void field.offsetWidth;field.classList.add('miss')}
+});
+
+function tick(){
+ left=Math.max(0,30-(performance.now()-t0)/1000);
+ $('time').textContent=left.toFixed(1);$('tbar').style.width=(left/30*100)+'%';
+ if(left<=0)return end();
+ raf=requestAnimationFrame(tick);
+}
+function start(){
+ timers.forEach(clearTimeout);timers=[];
+ score=0;combo=0;left=30;$('score').textContent=0;showCombo();
+ state.forEach((_,i)=>down(i));
+ $('ov').hidden=true;running=true;t0=performance.now();beep(880,.15,'triangle');
+ later(popUp,400);raf=requestAnimationFrame(tick);
+}
+function end(){
+ running=false;cancelAnimationFrame(raf);timers.forEach(clearTimeout);timers=[];
+ state.forEach((_,i)=>down(i));
+ const nb=score>best[lv];if(nb){best[lv]=score;try{localStorage.setItem('mogura-best',JSON.stringify(best))}catch(e){}}
+ $('best').textContent=best[lv];
+ $('ovTitle').textContent=nb&&score>0?'ハイスコア更新!':'タイムアップ!';
+ $('ovMsg').textContent=['かんたん','ふつう','むずかしい'][lv]+'モードの結果';
+ $('ovScore').hidden=false;$('ovScore').textContent=score+' 点';
+ $('go').textContent='もう一回';$('ov').hidden=false;$('go').focus();
+ beep(nb?990:330,.4,'triangle');
+}
+$('go').addEventListener('click',start);
+$('lv').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;lv=+b.dataset.l;[...$('lv').children].forEach(x=>x.setAttribute('aria-pressed',x===b));$('best').textContent=best[lv]});
+function setMute(){$('mute').textContent=muted?'🔇 音なし':'🔊 音あり'}
+$('mute').addEventListener('click',()=>{muted=!muted;setMute();try{localStorage.setItem('mogura-mute',muted?'1':'0')}catch(e){}});
+setMute();$('best').textContent=best[lv];
+}
+</script>
+</body>
+</html>
